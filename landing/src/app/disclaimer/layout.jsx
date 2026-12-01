@@ -1,12 +1,12 @@
 export const metadata = {
     title: "Disclaimer | CVGrid – Free AI Resume Builder",
-    description: "Read the CVGrid disclaimer regarding our AI-generated resume content, career tools, third-party links, and information accuracy.",
+    description: "Read the official CVGrid disclaimer covering AI-generated resume content, ATS scoring guidance, third-party links, and career information accuracy.",
     alternates: {
         canonical: "https://cvgrid.in/disclaimer",
     },
     openGraph: {
         title: "Disclaimer – CVGrid",
-        description: "CVGrid legal disclaimer regarding career guidance and AI-assisted content creation.",
+        description: "Read the official CVGrid disclaimer covering AI-generated resume content, ATS scoring guidance, third-party links, and career information accuracy.",
         url: "https://cvgrid.in/disclaimer",
         type: "website",
     },

@@ -1,19 +1,19 @@
 export const metadata = {
     title: "About CVGrid – Empowering Careers with Free AI Tools",
-    description: "Learn about CVGrid's mission to make AI resume building, ATS scoring, and career tools accessible and free for job seekers, students, and professionals worldwide.",
+    description: "Learn about CVGrid's mission to make AI resume building, ATS scoring, and career tools accessible and free for job seekers, students, and professionals.",
     alternates: {
         canonical: "https://cvgrid.in/about",
     },
     openGraph: {
         title: "About CVGrid – AI Resume Builder & Career Suite",
-        description: "Democratizing career advancement with intelligent ATS resume tools and modern design.",
+        description: "Learn about CVGrid's mission to make AI resume building, ATS scoring, and career tools accessible and free for job seekers, students, and professionals.",
         url: "https://cvgrid.in/about",
         type: "website",
     },
     twitter: {
         card: "summary_large_image",
         title: "About CVGrid – AI Resume Builder",
-        description: "Democratizing career advancement with intelligent ATS resume tools and modern design.",
+        description: "Learn about CVGrid's mission to make AI resume building, ATS scoring, and career tools accessible and free for job seekers, students, and professionals.",
     },
 };
 

@@ -21,7 +21,7 @@ const BASE_URL = "https://cvgrid.in";
 const SITE_NAME = "CVGrid";
 const SITE_TITLE = "CVGrid: Best Free AI Resume Builder & CV Maker Online";
 const SITE_DESC =
-    "Build your career with CVGrid, the best free AI resume builder and professional CV maker online. Create an ATS-friendly resume in minutes. Choose from 18+ templates, generate AI content, and download instantly.";
+    "Build an ATS-friendly resume in minutes with CVGrid, the free AI resume builder and CV maker online. Choose from 18+ templates and download clean PDFs.";
 const OG_IMAGE = `${BASE_URL}/og-image.png`;
 const LOGO = `${BASE_URL}/logo.png`;
 

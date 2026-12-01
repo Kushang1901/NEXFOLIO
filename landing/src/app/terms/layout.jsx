@@ -1,12 +1,12 @@
 export const metadata = {
     title: "Terms of Service | CVGrid",
-    description: "Review the terms and conditions governing the use of CVGrid's AI resume builder, career tools, and export services.",
+    description: "Review the terms and conditions governing the use of CVGrid's AI resume builder, ATS optimization tools, templates, and PDF or Word export services.",
     alternates: {
         canonical: "https://cvgrid.in/terms",
     },
     openGraph: {
         title: "Terms of Service – CVGrid",
-        description: "Terms and conditions for using CVGrid's free and premium resume services.",
+        description: "Review the terms and conditions governing the use of CVGrid's AI resume builder, ATS optimization tools, templates, and PDF or Word export services.",
         url: "https://cvgrid.in/terms",
         type: "website",
     },

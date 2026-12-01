@@ -2,7 +2,7 @@ export const BLOG_POSTS = [
     {
         slug: "ats-friendly-resume-2026",
         title: "How to Write an ATS-Friendly Resume in 2026: The Ultimate Guide",
-        description: "Learn how Applicant Tracking Systems screen resumes and how you can optimize your layouts, fonts, and keywords to beat the bots and land callbacks.",
+        description: "Learn how Applicant Tracking Systems screen resumes and how to optimize your layouts, fonts, and keywords to pass screening and land more interviews.",
         date: "August 6, 2026",
         author: "Kushang Acharya",
         readTime: "8 min read",
@@ -59,7 +59,7 @@ export const BLOG_POSTS = [
     {
         slug: "resume-formatting-mistakes",
         title: "Top 10 Resume Formatting Mistakes That Cost You Job Interviews",
-        description: "Avoid these common design, layout, and formatting pitfalls to ensure your resume remains professional, readable, and appealing to hiring managers.",
+        description: "Avoid these common design, layout, and formatting pitfalls to ensure your resume stays clean, ATS-readable, and appealing to modern hiring managers.",
         date: "August 5, 2026",
         author: "Kushang Acharya",
         readTime: "7 min read",
@@ -128,7 +128,7 @@ export const BLOG_POSTS = [
     {
         slug: "professional-cv-summary",
         title: "How to Write a Professional CV Summary (With 15 Examples by Role)",
-        description: "Craft a compelling elevator pitch at the top of your resume that hooks recruiters in seconds and showcases your primary value proposition.",
+        description: "Craft a compelling elevator pitch summary at the top of your resume that hooks recruiters in seconds and highlights your core career value proposition.",
         date: "August 3, 2026",
         author: "Kushang Acharya",
         readTime: "9 min read",
@@ -184,7 +184,7 @@ export const BLOG_POSTS = [
     {
         slug: "ai-resume-bullet-points",
         title: "Using AI to Write Resume Bullet Points: Dos and Don'ts",
-        description: "Discover how to leverage artificial intelligence platforms like ChatGPT or Gemini to write, refine, and customize your experience bullets.",
+        description: "Discover how to leverage AI platforms like ChatGPT and Gemini to write, refine, and tailor impactful resume experience bullet points for any job role.",
         date: "August 1, 2026",
         author: "Kushang Acharya",
         readTime: "6 min read",
@@ -232,7 +232,7 @@ export const BLOG_POSTS = [
     {
         slug: "write-tailored-cover-letter-ai",
         title: "How to Write a Tailored Cover Letter with AI to Land More Calls",
-        description: "A customized cover letter shows genuine interest. Learn how to write a compelling, tailored letter using AI without losing your voice.",
+        description: "A customized cover letter demonstrates genuine interest. Learn how to write a compelling, tailored cover letter using AI without losing your voice.",
         date: "July 28, 2026",
         author: "Kushang Acharya",
         readTime: "7 min read",
@@ -284,7 +284,7 @@ export const BLOG_POSTS = [
     {
         slug: "job-interview-prep-checklist",
         title: "A Complete Job Interview Prep Checklist for Students and Freshers",
-        description: "Prepare for your first professional job interview with our comprehensive step-by-step checklist covering research, behaviors, and tech prep.",
+        description: "Prepare for your next professional job interview with our complete step-by-step checklist covering company research, behavioral answers, and tech prep.",
         date: "July 25, 2026",
         author: "Kushang Acharya",
         readTime: "8 min read",
@@ -445,7 +445,7 @@ export const BLOG_POSTS = [
     {
         slug: "product-manager-resume-guide",
         title: "The Ultimate Product Manager Resume Guide: Demonstrating Strategic Impact",
-        description: "Learn how to present roadmap prioritization, product discovery, customer metrics, and cross-functional leadership on an executive PM resume.",
+        description: "Learn how to present roadmap prioritization, product discovery, customer metrics, and cross-functional leadership on a high-impact PM resume.",
         date: "August 14, 2026",
         author: "Kushang Acharya",
         readTime: "9 min read",
@@ -521,7 +521,7 @@ export const BLOG_POSTS = [
     {
         slug: "action-verbs-for-resumes",
         title: "150+ Powerful Resume Action Verbs to Replace 'Responsible For'",
-        description: "Upgrade passive resume bullet points with authoritative power verbs categorized by leadership, technical execution, optimization, and communication.",
+        description: "Upgrade passive resume bullet points with authoritative action verbs categorized by leadership, technical execution, optimization, and communication.",
         date: "August 18, 2026",
         author: "Kushang Acharya",
         readTime: "7 min read",
@@ -568,7 +568,7 @@ export const BLOG_POSTS = [
     {
         slug: "explain-employment-gaps-resume",
         title: "How to Explain Career and Employment Gaps on Your Resume with Confidence",
-        description: "Employment gaps happen to almost everyone. Learn how to present sabbaticals, parenting, layoffs, or health leaves without hurting your candidacy.",
+        description: "Employment gaps happen to almost everyone. Learn how to explain sabbaticals, parenting, layoffs, or health leaves on your resume with full confidence.",
         date: "August 20, 2026",
         author: "Kushang Acharya",
         readTime: "8 min read",
@@ -607,7 +607,7 @@ export const BLOG_POSTS = [
     {
         slug: "chronological-vs-functional-resume",
         title: "Chronological vs. Functional vs. Hybrid Resumes: Which Format Gets You Hired?",
-        description: "Compare the three standard resume formats. Understand when to use reverse-chronological structures, skill-based layouts, or combination formats.",
+        description: "Compare the three standard resume formats and learn when to use reverse-chronological, functional skill-based, or hybrid combination layouts effectively.",
         date: "August 22, 2026",
         author: "Kushang Acharya",
         readTime: "8 min read",
@@ -646,7 +646,7 @@ export const BLOG_POSTS = [
     {
         slug: "ats-scoring-algorithms-explained",
         title: "How Applicant Tracking Systems (ATS) Score Resumes: Algorithms Explained",
-        description: "Deep dive into how Workday, Greenhouse, Taleo, and modern AI parsers calculate candidate match scores, extract entities, and rank applications.",
+        description: "Deep dive into how Workday, Greenhouse, Taleo, and modern AI ATS parsers calculate candidate match scores, extract entities, and rank job applications.",
         date: "August 24, 2026",
         author: "Kushang Acharya",
         readTime: "9 min read",
@@ -685,7 +685,7 @@ export const BLOG_POSTS = [
     {
         slug: "optimize-linkedin-profile-with-resume",
         title: "How to Optimize Your LinkedIn Profile to Match and Amplify Your Resume",
-        description: "Align your online professional brand with your resume. Discover headline formulas, summary hooks, and endorsement strategies to attract recruiters.",
+        description: "Align your online professional brand with your resume. Discover LinkedIn headline formulas, summary hooks, and keyword strategies to attract recruiters.",
         date: "August 26, 2026",
         author: "Kushang Acharya",
         readTime: "8 min read",
@@ -984,7 +984,7 @@ export const BLOG_POSTS = [
     {
             "slug": "remote-work-resume-optimization",
             "title": "Optimizing Your Resume for Remote and Distributed Teams in 2026",
-            "description": "Learn how to demonstrate asynchronous communication, self-management, and distributed collaboration tools to land high-paying global remote roles.",
+            "description": "Learn how to showcase asynchronous communication, self-management, and distributed collaboration tools on your resume to land high-paying remote jobs.",
             "date": "September 12, 2026",
             "author": "Kushang Acharya",
             "readTime": "8 min read",
@@ -1086,7 +1086,7 @@ export const BLOG_POSTS = [
     {
             "slug": "executive-director-leadership-resume",
             "title": "Director & Executive Resume Blueprint: P&L Ownership, Team Scaling, & Strategic Vision",
-            "description": "How senior managers, VPs, and directors can pivot from task execution to strategic leadership, revenue ownership, and executive governance.",
+            "description": "Learn how senior managers, VPs, and directors can pivot their resumes from daily task execution to strategic leadership, revenue growth, and governance.",
             "date": "September 19, 2026",
             "author": "Kushang Acharya",
             "readTime": "9 min read",

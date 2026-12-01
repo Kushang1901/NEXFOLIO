@@ -1,6 +1,8 @@
 import { BLOG_POSTS } from "../data/blogPosts";
 
 export const BASE_URL = "https://cvgrid.in";
+export const INDEXNOW_KEY = process.env.INDEXNOW_KEY || "06c4ba4cd5d49bca35f613527e10a898";
+export const INDEXNOW_KEY_LOCATION = `${BASE_URL}/${INDEXNOW_KEY}.txt`;
 
 /**
  * Respected SEO Priority Hierarchy for CVGrid

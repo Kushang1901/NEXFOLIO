@@ -1,19 +1,19 @@
 export const metadata = {
     title: "Career Guides, ATS Tips & Resume Strategies | CVGrid Blog",
-    description: "Expert guides on creating ATS-friendly resumes, writing elevator pitch summaries, formatting CVs, and acing job interviews with AI assistance.",
+    description: "Explore expert career guides on creating ATS-friendly resumes, writing compelling CV summaries, avoiding formatting mistakes, and acing interviews with AI.",
     alternates: {
         canonical: "https://cvgrid.in/blog",
     },
     openGraph: {
         title: "CVGrid Career Advice & ATS Resume Guides",
-        description: "Explore in-depth articles on ATS parsing algorithms, resume design principles, and modern job search tactics.",
+        description: "Explore expert career guides on creating ATS-friendly resumes, writing compelling CV summaries, avoiding formatting mistakes, and acing interviews with AI.",
         url: "https://cvgrid.in/blog",
         type: "website",
     },
     twitter: {
         card: "summary_large_image",
         title: "CVGrid Career Advice & ATS Resume Guides",
-        description: "Explore in-depth articles on ATS parsing algorithms, resume design principles, and modern job search tactics.",
+        description: "Explore expert career guides on creating ATS-friendly resumes, writing compelling CV summaries, avoiding formatting mistakes, and acing interviews with AI.",
     },
 };
 

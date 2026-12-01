@@ -1,12 +1,12 @@
 export const metadata = {
     title: "Contact CVGrid – Customer Support & Partnerships",
-    description: "Get in touch with the CVGrid team. We are here to help with resume questions, technical support, feature suggestions, or business inquiries.",
+    description: "Get in touch with the CVGrid support team for help with our free AI resume builder, ATS checker, technical issues, feature ideas, or business partnerships.",
     alternates: {
         canonical: "https://cvgrid.in/contact",
     },
     openGraph: {
         title: "Contact CVGrid – Customer Support & Inquiries",
-        description: "Reach out to the CVGrid team for assistance with our free AI resume builder and career tools.",
+        description: "Get in touch with the CVGrid support team for help with our free AI resume builder, ATS checker, technical issues, feature ideas, or business partnerships.",
         url: "https://cvgrid.in/contact",
         type: "website",
     },

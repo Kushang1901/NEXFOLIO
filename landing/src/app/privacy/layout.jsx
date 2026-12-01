@@ -1,12 +1,12 @@
 export const metadata = {
     title: "Privacy Policy | CVGrid – Data Protection & Security",
-    description: "Read how CVGrid protects your privacy, personal information, and uploaded resume data with enterprise encryption and zero data selling.",
+    description: "Read how CVGrid protects your privacy, personal details, and uploaded resume files using strong encryption, transparent practices, and zero data selling.",
     alternates: {
         canonical: "https://cvgrid.in/privacy",
     },
     openGraph: {
         title: "Privacy Policy – CVGrid",
-        description: "CVGrid data security and privacy commitment to job seekers.",
+        description: "Read how CVGrid protects your privacy, personal details, and uploaded resume files using strong encryption, transparent practices, and zero data selling.",
         url: "https://cvgrid.in/privacy",
         type: "website",
     },
