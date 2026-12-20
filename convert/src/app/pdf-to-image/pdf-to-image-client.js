@@ -19,6 +19,7 @@ import confetti from "canvas-confetti";
 import {
   loadPdfJs,
   openPdfDocument,
+  closePdfDocument,
   renderPageToCanvas,
   downloadBlob,
   downloadDataUrl,
@@ -136,10 +137,10 @@ export default function PdfToImageClient({
         // Release canvas memory promptly
         canvas.width = 0;
         canvas.height = 0;
-        page.cleanup();
+        page.cleanup?.();
       }
     } finally {
-      await pdf.destroy();
+      await closePdfDocument(pdf);
     }
 
     return {

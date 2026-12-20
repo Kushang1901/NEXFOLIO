@@ -18,6 +18,7 @@ import confetti from "canvas-confetti";
 import {
   loadPdfJs,
   openPdfDocument,
+  closePdfDocument,
   renderPageToCanvas,
   canvasToBlob,
   formatBytes,
@@ -157,10 +158,10 @@ export default function CompressPdf() {
 
             canvas.width = 0;
             canvas.height = 0;
-            page.cleanup();
+            page.cleanup?.();
           }
         } finally {
-          await pdf.destroy();
+          await closePdfDocument(pdf);
         }
 
         const compressedBytes = await newPdfDoc.save({

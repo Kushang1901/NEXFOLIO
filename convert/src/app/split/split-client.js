@@ -16,6 +16,7 @@ import confetti from "canvas-confetti";
 import {
   loadPdfJs,
   openPdfDocument,
+  closePdfDocument,
   renderPageToCanvas,
   downloadBlob,
   isPdfFile,
@@ -103,10 +104,10 @@ export default function SplitPdf() {
 
           canvas.width = 0;
           canvas.height = 0;
-          page.cleanup();
+          page.cleanup?.();
         }
       } finally {
-        await pdf.destroy();
+        await closePdfDocument(pdf);
       }
 
       setPages(renderedPages);

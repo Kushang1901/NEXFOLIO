@@ -29,7 +29,11 @@ export function loadPdfJs() {
 
 /**
  * Opens a PDF document from an ArrayBuffer without detaching the caller's buffer.
+ * Also attaches a safe `cleanup()` / `loadingTask` reference so callers can
+ * cleanly release worker resources via `closePdfDocument(pdf)`.
  */
+const pdfTaskMap = new WeakMap();
+
 export async function openPdfDocument(pdfjsLib, arrayBuffer) {
   const safeCopy = new Uint8Array(arrayBuffer.slice(0));
   const loadingTask = pdfjsLib.getDocument({
@@ -37,7 +41,36 @@ export async function openPdfDocument(pdfjsLib, arrayBuffer) {
     useSystemFonts: true,
     isEvalSupported: false,
   });
-  return loadingTask.promise;
+  const pdf = await loadingTask.promise;
+  pdfTaskMap.set(pdf, loadingTask);
+  return pdf;
+}
+
+/**
+ * Safely cleans up a PDF.js document proxy and its underlying loading task.
+ * Works across pdfjs-dist v4/v5/v6 where `PDFDocumentProxy.destroy()` was removed.
+ */
+export async function closePdfDocument(pdf) {
+  if (!pdf) return;
+  try {
+    if (typeof pdf.cleanup === "function") {
+      await pdf.cleanup();
+    }
+  } catch {
+    // ignore cleanup errors
+  }
+  try {
+    const loadingTask = pdfTaskMap.get(pdf);
+    if (loadingTask && typeof loadingTask.destroy === "function") {
+      await loadingTask.destroy();
+    } else if (typeof pdf.destroy === "function") {
+      await pdf.destroy();
+    }
+  } catch {
+    // ignore destroy errors
+  } finally {
+    pdfTaskMap.delete(pdf);
+  }
 }
 
 /**
