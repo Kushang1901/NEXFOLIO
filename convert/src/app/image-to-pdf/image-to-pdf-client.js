@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useRef } from "react";
+import React, { useState, useRef, useEffect } from "react";
 import Link from "next/link";
 import {
   Upload,
@@ -12,70 +12,170 @@ import {
   FileDown,
   Images,
   Plus,
-  Layers,
-  Settings2,
+  RotateCw,
 } from "lucide-react";
-import { PDFDocument } from "pdf-lib";
+import { PDFDocument, degrees } from "pdf-lib";
 import confetti from "canvas-confetti";
+import {
+  downloadBlob,
+  formatBytes,
+  isImageFile,
+  canvasToBlob,
+} from "../../lib/pdfjs";
+
+const IMAGE_ACCEPT =
+  "image/jpeg,image/png,image/webp,image/gif,image/bmp,image/svg+xml,.jpg,.jpeg,.png,.webp,.gif,.bmp,.svg";
+
+async function loadHtmlImage(src) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error("Could not decode image file."));
+    img.src = src;
+  });
+}
+
+async function rasterizeImage(previewUrl, { asPng = false, quality = 0.92 } = {}) {
+  const img = await loadHtmlImage(previewUrl);
+  const width = img.naturalWidth || 1200;
+  const height = img.naturalHeight || 1600;
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) {
+    throw new Error("Could not initialize 2D canvas context.");
+  }
+  if (!asPng) {
+    // Fill white so transparent PNG/WebP/GIF/SVG areas never turn black in JPEG
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, width, height);
+  }
+  ctx.drawImage(img, 0, 0, width, height);
+  const mime = asPng ? "image/png" : "image/jpeg";
+  const blob = await canvasToBlob(canvas, mime, quality);
+  const buffer = await blob.arrayBuffer();
+  canvas.width = 0;
+  canvas.height = 0;
+  return new Uint8Array(buffer);
+}
+
+async function embedImageIntoPdf(pdfDoc, imgObj) {
+  const { file, previewUrl } = imgObj;
+  const mime = (file.type || "").toLowerCase();
+  const name = (file.name || "").toLowerCase();
+
+  const isPng = mime === "image/png" || name.endsWith(".png");
+  const isJpeg =
+    mime === "image/jpeg" ||
+    mime === "image/jpg" ||
+    name.endsWith(".jpg") ||
+    name.endsWith(".jpeg");
+  const isSvg = mime === "image/svg+xml" || name.endsWith(".svg");
+
+  // Preserve lossless PNG & transparency directly without JPEG re-encoding
+  if (isPng) {
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      return await pdfDoc.embedPng(bytes);
+    } catch {
+      const pngBytes = await rasterizeImage(previewUrl, { asPng: true });
+      return await pdfDoc.embedPng(pngBytes);
+    }
+  }
+
+  // Embed JPEG directly to avoid double-compression loss
+  if (isJpeg) {
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      return await pdfDoc.embedJpg(bytes);
+    } catch {
+      const jpgBytes = await rasterizeImage(previewUrl, {
+        asPng: false,
+        quality: 0.94,
+      });
+      return await pdfDoc.embedJpg(jpgBytes);
+    }
+  }
+
+  // WebP, GIF, BMP, SVG -> rasterize via canvas (preserve PNG for SVG transparency)
+  if (isSvg) {
+    const pngBytes = await rasterizeImage(previewUrl, { asPng: true });
+    return await pdfDoc.embedPng(pngBytes);
+  }
+
+  const jpgBytes = await rasterizeImage(previewUrl, {
+    asPng: false,
+    quality: 0.94,
+  });
+  return await pdfDoc.embedJpg(jpgBytes);
+}
 
 export default function ImageToPdfClient({
   titleOverride = "Multiple Images to PDF Converter",
-  subtitleOverride = "Stack and combine multiple PNG, JPG, WebP, or GIF images into a clean, formatted PDF document. Reorder pages, select standard paper sizes (A4, Letter, Fit), and set custom margins."
+  subtitleOverride = "Stack and combine multiple PNG, JPG, WebP, or GIF images into a clean, formatted PDF document. Reorder pages, select standard paper sizes (A4, Letter, Fit), and set custom margins.",
 } = {}) {
   const [images, setImages] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [progressText, setProgressText] = useState("");
   const [error, setError] = useState("");
   const [pageSize, setPageSize] = useState("fit"); // fit, a4, letter
   const [orientation, setOrientation] = useState("portrait"); // portrait, landscape
   const [margin, setMargin] = useState("none"); // none, thin, standard
+  const [dragActive, setDragActive] = useState(false);
   const fileInputRef = useRef(null);
   const addMoreInputRef = useRef(null);
+  const imagesRef = useRef([]);
+
+  useEffect(() => {
+    imagesRef.current = images;
+  }, [images]);
+
+  useEffect(() => {
+    return () => {
+      imagesRef.current.forEach((img) => URL.revokeObjectURL(img.previewUrl));
+    };
+  }, []);
 
   const handleDragOver = (e) => {
     e.preventDefault();
+    setDragActive(true);
+  };
+
+  const handleDragLeave = (e) => {
+    e.preventDefault();
+    setDragActive(false);
   };
 
   const handleDrop = (e) => {
     e.preventDefault();
+    setDragActive(false);
     const droppedFiles = Array.from(e.dataTransfer.files);
     handleImageFiles(droppedFiles);
   };
 
   const handleFileChange = (e) => {
-    const selectedFiles = Array.from(e.target.files);
+    const selectedFiles = Array.from(e.target.files || []);
     handleImageFiles(selectedFiles);
   };
 
   const handleImageFiles = (files) => {
     setError("");
-    const validImageTypes = [
-      "image/jpeg",
-      "image/png",
-      "image/webp",
-      "image/gif",
-      "image/bmp",
-      "image/svg+xml",
-    ];
-    const validFiles = files.filter(
-      (file) =>
-        validImageTypes.includes(file.type) ||
-        /\.(jpg|jpeg|png|webp|gif|bmp)$/i.test(file.name)
-    );
+    const validFiles = files.filter(isImageFile);
 
     if (validFiles.length === 0) {
-      setError("Please upload valid images (JPG, PNG, WebP, GIF).");
+      setError("Please upload valid images (JPG, PNG, WebP, GIF, BMP, SVG).");
       return;
     }
 
-    const newImages = validFiles.map((file) => {
-      return {
-        id: Math.random().toString(36).substring(2, 9),
-        file,
-        name: file.name,
-        size: file.size,
-        previewUrl: URL.createObjectURL(file),
-      };
-    });
+    const newImages = validFiles.map((file) => ({
+      id: `${Date.now()}-${Math.random().toString(36).substring(2, 9)}`,
+      file,
+      name: file.name,
+      size: file.size,
+      rotation: 0,
+      previewUrl: URL.createObjectURL(file),
+    }));
 
     setImages((prev) => [...prev, ...newImages]);
     if (fileInputRef.current) fileInputRef.current.value = "";
@@ -93,60 +193,52 @@ export default function ImageToPdfClient({
     setImages(updatedImages);
   };
 
+  const rotateImage = (id) => {
+    setImages((prev) =>
+      prev.map((img) =>
+        img.id === id ? { ...img, rotation: (img.rotation + 90) % 360 } : img
+      )
+    );
+  };
+
   const deleteImage = (id) => {
     const imageToDelete = images.find((img) => img.id === id);
     if (imageToDelete) {
       URL.revokeObjectURL(imageToDelete.previewUrl);
     }
-    setImages(images.filter((img) => img.id !== id));
+    setImages((prev) => prev.filter((img) => img.id !== id));
   };
 
   const generatePdf = async () => {
     if (images.length === 0) return;
     setLoading(true);
     setError("");
+    setProgressText(`Processing 0 of ${images.length} images...`);
 
     try {
       const pdfDoc = await PDFDocument.create();
 
+      let marginSize = 0;
+      if (margin === "thin") marginSize = 20;
+      if (margin === "standard") marginSize = 40;
+
       for (let i = 0; i < images.length; i++) {
         const imgObj = images[i];
+        setProgressText(`Adding image ${i + 1} of ${images.length}: ${imgObj.name}`);
 
-        // Draw image onto a canvas to convert it into a standard JPEG format
-        const canvas = document.createElement("canvas");
-        const ctx = canvas.getContext("2d");
+        const embeddedImage = await embedImageIntoPdf(pdfDoc, imgObj);
+        const rot = imgObj.rotation || 0;
+        const isRotatedSideways = rot === 90 || rot === 270;
+        const imgWidth = isRotatedSideways
+          ? embeddedImage.height
+          : embeddedImage.width;
+        const imgHeight = isRotatedSideways
+          ? embeddedImage.width
+          : embeddedImage.height;
 
-        const imagePromise = new Promise((resolve, reject) => {
-          const img = new Image();
-          img.onload = () => resolve(img);
-          img.onerror = (err) => reject(err);
-          img.src = imgObj.previewUrl;
-        });
+        let pageWidth;
+        let pageHeight;
 
-        const img = await imagePromise;
-        canvas.width = img.naturalWidth;
-        canvas.height = img.naturalHeight;
-        ctx.drawImage(img, 0, 0);
-
-        // Convert to high-quality JPEG (0.95 quality)
-        const jpegDataUrl = canvas.toDataURL("image/jpeg", 0.95);
-        const base64Data = jpegDataUrl.split(",")[1];
-        const bytes = Uint8Array.from(atob(base64Data), (c) => c.charCodeAt(0));
-
-        // Embed the image in PDF
-        const embeddedImage = await pdfDoc.embedJpg(bytes);
-        const imgWidth = embeddedImage.width;
-        const imgHeight = embeddedImage.height;
-
-        let pageWidth = imgWidth;
-        let pageHeight = imgHeight;
-
-        // Apply margins
-        let marginSize = 0;
-        if (margin === "thin") marginSize = 20;
-        if (margin === "standard") marginSize = 40;
-
-        // Custom page size scaling
         if (pageSize === "a4") {
           pageWidth = orientation === "portrait" ? 595.28 : 841.89;
           pageHeight = orientation === "portrait" ? 841.89 : 595.28;
@@ -154,48 +246,58 @@ export default function ImageToPdfClient({
           pageWidth = orientation === "portrait" ? 612 : 792;
           pageHeight = orientation === "portrait" ? 792 : 612;
         } else {
-          // Fit image size
           pageWidth = imgWidth + marginSize * 2;
           pageHeight = imgHeight + marginSize * 2;
         }
 
         const page = pdfDoc.addPage([pageWidth, pageHeight]);
 
-        let drawWidth = pageWidth - marginSize * 2;
-        let drawHeight = pageHeight - marginSize * 2;
-
-        const imgRatio = imgWidth / imgHeight;
-        const pageRatio = drawWidth / drawHeight;
+        let drawBoxW = Math.max(1, pageWidth - marginSize * 2);
+        let drawBoxH = Math.max(1, pageHeight - marginSize * 2);
 
         if (pageSize !== "fit") {
-          // Scale to fit constraints maintaining aspect ratio
+          const imgRatio = imgWidth / imgHeight;
+          const pageRatio = drawBoxW / drawBoxH;
           if (imgRatio > pageRatio) {
-            drawHeight = drawWidth / imgRatio;
+            drawBoxH = drawBoxW / imgRatio;
           } else {
-            drawWidth = drawHeight * imgRatio;
+            drawBoxW = drawBoxH * imgRatio;
           }
         }
 
-        // Center the image on the page
-        const xOffset = marginSize + (pageWidth - marginSize * 2 - drawWidth) / 2;
-        const yOffset = marginSize + (pageHeight - marginSize * 2 - drawHeight) / 2;
+        const xCenter = marginSize + (pageWidth - marginSize * 2 - drawBoxW) / 2;
+        const yCenter = marginSize + (pageHeight - marginSize * 2 - drawBoxH) / 2;
+
+        // pdf-lib rotates around the (x, y) bottom-left anchor point
+        let rawW = isRotatedSideways ? drawBoxH : drawBoxW;
+        let rawH = isRotatedSideways ? drawBoxW : drawBoxH;
+        let x = xCenter;
+        let y = yCenter;
+
+        if (rot === 90) {
+          x = xCenter + drawBoxW;
+          y = yCenter;
+        } else if (rot === 180) {
+          x = xCenter + drawBoxW;
+          y = yCenter + drawBoxH;
+        } else if (rot === 270) {
+          x = xCenter;
+          y = yCenter + drawBoxH;
+        }
 
         page.drawImage(embeddedImage, {
-          x: xOffset,
-          y: yOffset,
-          width: drawWidth,
-          height: drawHeight,
+          x,
+          y,
+          width: rawW,
+          height: rawH,
+          rotate: degrees(rot),
         });
       }
 
-      const pdfBytes = await pdfDoc.save();
+      setProgressText("Finalizing PDF...");
+      const pdfBytes = await pdfDoc.save({ useObjectStreams: true });
       const blob = new Blob([pdfBytes], { type: "application/pdf" });
-      const link = document.createElement("a");
-      link.href = URL.createObjectURL(blob);
-      link.download = `CVGrid_Images_${images.length}_pages.pdf`;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
+      downloadBlob(blob, `CVGrid_Images_${images.length}_pages.pdf`);
 
       confetti({
         particleCount: 85,
@@ -204,9 +306,13 @@ export default function ImageToPdfClient({
       });
     } catch (err) {
       console.error("PDF generation error:", err);
-      setError("Failed to generate PDF. Make sure none of the files are corrupted.");
+      setError(
+        err?.message ||
+          "Failed to generate PDF. Make sure none of the image files are corrupted."
+      );
     } finally {
       setLoading(false);
+      setProgressText("");
     }
   };
 
@@ -217,7 +323,12 @@ export default function ImageToPdfClient({
   };
 
   return (
-    <div className="flex-grow max-w-5xl mx-auto px-6 py-12 w-full flex flex-col">
+    <div
+      className="flex-grow max-w-5xl mx-auto px-6 py-12 w-full flex flex-col"
+      onDragOver={images.length > 0 ? handleDragOver : undefined}
+      onDragLeave={images.length > 0 ? handleDragLeave : undefined}
+      onDrop={images.length > 0 ? handleDrop : undefined}
+    >
       {/* Back Navigation */}
       <div className="mb-8">
         <Link
@@ -237,9 +348,7 @@ export default function ImageToPdfClient({
             </span>
             {titleOverride}
           </h1>
-          <p className="text-gray-400 mt-2 max-w-xl">
-            {subtitleOverride}
-          </p>
+          <p className="text-gray-400 mt-2 max-w-xl">{subtitleOverride}</p>
         </div>
 
         {images.length > 0 && (
@@ -254,7 +363,7 @@ export default function ImageToPdfClient({
               ref={addMoreInputRef}
               type="file"
               multiple
-              accept="image/jpeg,image/png,image/webp,image/gif"
+              accept={IMAGE_ACCEPT}
               className="hidden"
               onChange={handleFileChange}
             />
@@ -279,15 +388,20 @@ export default function ImageToPdfClient({
       {images.length === 0 ? (
         <div
           onDragOver={handleDragOver}
+          onDragLeave={handleDragLeave}
           onDrop={handleDrop}
           onClick={() => fileInputRef.current?.click()}
-          className="flex-grow min-h-[350px] rounded-2xl border-2 border-dashed border-white/10 hover:border-emerald-500/40 bg-white/[0.01] hover:bg-white/[0.02] transition-all duration-300 flex flex-col items-center justify-center cursor-pointer p-8 group text-center"
+          className={`flex-grow min-h-[350px] rounded-2xl border-2 border-dashed transition-all duration-300 flex flex-col items-center justify-center cursor-pointer p-8 group text-center ${
+            dragActive
+              ? "border-emerald-500 bg-emerald-500/10"
+              : "border-white/10 hover:border-emerald-500/40 bg-white/[0.01] hover:bg-white/[0.02]"
+          }`}
         >
           <input
             type="file"
             ref={fileInputRef}
             onChange={handleFileChange}
-            accept="image/jpeg,image/png,image/webp,image/gif"
+            accept={IMAGE_ACCEPT}
             multiple
             className="hidden"
           />
@@ -298,7 +412,7 @@ export default function ImageToPdfClient({
             Drop your images here
           </h2>
           <p className="text-gray-400 text-sm max-w-md mb-6">
-            Supports multiple JPG, PNG, WebP, and GIF files. Stack certificates, resumes, portfolio photos, or screenshots in one PDF.
+            Supports multiple JPG, PNG, WebP, GIF, BMP, and SVG files. PNG transparency is preserved losslessly.
           </p>
           <button
             type="button"
@@ -389,63 +503,79 @@ export default function ImageToPdfClient({
                 className="relative group rounded-xl border border-white/5 bg-white/[0.02] p-2 flex flex-col hover:border-emerald-500/30 transition-all duration-200"
               >
                 {/* Page Number Badge */}
-                <div className="absolute top-3 left-3 z-10 w-6 h-6 rounded-full bg-black/70 backdrop-blur-md border border-white/10 flex items-center justify-center text-[10px] font-bold text-white">
+                <div className="absolute top-3 left-3 z-10 w-6 h-6 rounded-full bg-black/75 backdrop-blur-md border border-white/10 flex items-center justify-center text-[10px] font-bold text-white">
                   {index + 1}
-                </div>
-
-                {/* Actions Overlay */}
-                <div className="absolute top-3 right-3 z-10 flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity duration-200">
-                  {index > 0 && (
-                    <button
-                      onClick={() => moveImage(index, -1)}
-                      className="w-7 h-7 rounded-lg bg-black/70 border border-white/10 flex items-center justify-center text-gray-300 hover:text-white hover:bg-black transition-colors"
-                      title="Move Up"
-                    >
-                      <ArrowUp className="w-3.5 h-3.5" />
-                    </button>
-                  )}
-                  {index < images.length - 1 && (
-                    <button
-                      onClick={() => moveImage(index, 1)}
-                      className="w-7 h-7 rounded-lg bg-black/70 border border-white/10 flex items-center justify-center text-gray-300 hover:text-white hover:bg-black transition-colors"
-                      title="Move Down"
-                    >
-                      <ArrowDown className="w-3.5 h-3.5" />
-                    </button>
-                  )}
-                  <button
-                    onClick={() => deleteImage(img.id)}
-                    className="w-7 h-7 rounded-lg bg-red-500/80 border border-red-500 flex items-center justify-center text-white hover:bg-red-600 transition-colors"
-                    title="Remove"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
                 </div>
 
                 {/* Thumbnail Image */}
                 <div className="relative aspect-[3/4] w-full rounded-lg overflow-hidden bg-black/40 mb-2 flex items-center justify-center">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={img.previewUrl}
                     alt={img.name}
-                    className="w-full h-full object-contain"
+                    style={{ transform: `rotate(${img.rotation}deg)` }}
+                    className="w-full h-full object-contain transition-transform duration-200"
                   />
                 </div>
 
                 {/* File info */}
-                <div className="px-1 mt-auto">
+                <div className="px-1 mt-auto mb-2">
                   <p className="text-xs text-gray-300 truncate font-medium">
                     {img.name}
                   </p>
                   <p className="text-[10px] text-gray-500">
-                    {(img.size / 1024).toFixed(0)} KB
+                    {formatBytes(img.size)}
+                    {img.rotation ? ` · ${img.rotation}°` : ""}
                   </p>
+                </div>
+
+                {/* Always-accessible action bar (works cleanly on mobile too) */}
+                <div className="flex items-center justify-between gap-1 pt-2 border-t border-white/5">
+                  <div className="flex items-center gap-1">
+                    <button
+                      onClick={() => moveImage(index, -1)}
+                      disabled={index === 0}
+                      className="w-7 h-7 rounded-lg bg-white/5 border border-white/10 flex items-center justify-center text-gray-300 hover:text-white disabled:opacity-30 transition-colors"
+                      title="Move Up"
+                    >
+                      <ArrowUp className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      onClick={() => moveImage(index, 1)}
+                      disabled={index === images.length - 1}
+                      className="w-7 h-7 rounded-lg bg-white/5 border border-white/10 flex items-center justify-center text-gray-300 hover:text-white disabled:opacity-30 transition-colors"
+                      title="Move Down"
+                    >
+                      <ArrowDown className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      onClick={() => rotateImage(img.id)}
+                      className="w-7 h-7 rounded-lg bg-white/5 border border-white/10 flex items-center justify-center text-gray-300 hover:text-emerald-300 transition-colors"
+                      title="Rotate 90°"
+                    >
+                      <RotateCw className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                  <button
+                    onClick={() => deleteImage(img.id)}
+                    className="w-7 h-7 rounded-lg bg-red-500/10 border border-red-500/20 flex items-center justify-center text-red-400 hover:bg-red-500 hover:text-white transition-colors"
+                    title="Remove"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
                 </div>
               </div>
             ))}
           </div>
 
           {/* Action Button */}
-          <div className="flex justify-end pt-4">
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-4">
+            <span className="text-xs text-gray-500">
+              {progressText ||
+                `Ready to combine ${images.length} ${
+                  images.length === 1 ? "image" : "images"
+                } into one PDF.`}
+            </span>
             <button
               onClick={generatePdf}
               disabled={loading}
@@ -459,7 +589,8 @@ export default function ImageToPdfClient({
               ) : (
                 <>
                   <FileDown className="w-4 h-4" />
-                  Convert {images.length} Images to PDF
+                  Convert {images.length}{" "}
+                  {images.length === 1 ? "Image" : "Images"} to PDF
                 </>
               )}
             </button>

@@ -11,39 +11,51 @@ import {
   ArrowDown,
   ArrowLeft,
   FileStack,
-  FolderOpen,
-  CheckCircle,
-  FileCode,
+  CheckCircle2,
 } from "lucide-react";
 import { PDFDocument } from "pdf-lib";
 import confetti from "canvas-confetti";
+import {
+  downloadBlob,
+  formatBytes,
+  isPdfFile,
+  getPdfErrorMessage,
+} from "../../lib/pdfjs";
 
 export default function MergePdf() {
   const [files, setFiles] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [successInfo, setSuccessInfo] = useState(null);
+  const [dragActive, setDragActive] = useState(false);
   const fileInputRef = useRef(null);
 
   const handleDragOver = (e) => {
     e.preventDefault();
+    setDragActive(true);
+  };
+
+  const handleDragLeave = (e) => {
+    e.preventDefault();
+    setDragActive(false);
   };
 
   const handleDrop = (e) => {
     e.preventDefault();
+    setDragActive(false);
     const droppedFiles = Array.from(e.dataTransfer.files);
     handlePdfFiles(droppedFiles);
   };
 
   const handleFileChange = (e) => {
-    const selectedFiles = Array.from(e.target.files);
+    const selectedFiles = Array.from(e.target.files || []);
     handlePdfFiles(selectedFiles);
   };
 
   const handlePdfFiles = async (selectedFiles) => {
     setError("");
-    const pdfFiles = selectedFiles.filter(
-      (file) => file.type === "application/pdf" || (file.name && file.name.toLowerCase().endsWith(".pdf"))
-    );
+    setSuccessInfo(null);
+    const pdfFiles = selectedFiles.filter(isPdfFile);
 
     if (pdfFiles.length === 0) {
       setError("Please upload valid PDF files.");
@@ -53,35 +65,35 @@ export default function MergePdf() {
     setLoading(true);
     try {
       const newFiles = [];
+      const failedFiles = [];
 
       for (let i = 0; i < pdfFiles.length; i++) {
         const file = pdfFiles[i];
-        const arrayBuffer = await file.arrayBuffer();
-
-        // Load document to get details (page count, if encrypted, etc.)
-        let pageCount = 0;
         try {
-          const pdfDoc = await PDFDocument.load(arrayBuffer, { ignoreEncryption: true });
-          pageCount = pdfDoc.getPageCount();
-        } catch (err) {
-          console.error("Error reading pdf metadata:", err);
-          // If password protected, it will throw here
-        }
+          const arrayBuffer = await file.arrayBuffer();
+          const pdfDoc = await PDFDocument.load(arrayBuffer.slice(0));
+          const pageCount = pdfDoc.getPageCount();
 
-        newFiles.push({
-          id: Math.random().toString(36).substring(2, 9),
-          file,
-          name: file.name,
-          size: file.size,
-          pageCount: pageCount || "?",
-          arrayBuffer,
-        });
+          newFiles.push({
+            id: `${Date.now()}-${Math.random().toString(36).substring(2, 9)}`,
+            file,
+            name: file.name,
+            size: file.size,
+            pageCount,
+            arrayBuffer,
+          });
+        } catch (err) {
+          console.error(`Error reading ${file.name}:`, err);
+          failedFiles.push(`${file.name}: ${getPdfErrorMessage(err)}`);
+        }
       }
 
-      setFiles((prev) => [...prev, ...newFiles]);
-    } catch (err) {
-      console.error(err);
-      setError("Error reading PDF files. Ensure they are not password protected.");
+      if (newFiles.length > 0) {
+        setFiles((prev) => [...prev, ...newFiles]);
+      }
+      if (failedFiles.length > 0) {
+        setError(failedFiles.join(" | "));
+      }
     } finally {
       setLoading(false);
       if (fileInputRef.current) fileInputRef.current.value = "";
@@ -97,10 +109,12 @@ export default function MergePdf() {
     updatedFiles[index] = updatedFiles[newIndex];
     updatedFiles[newIndex] = temp;
     setFiles(updatedFiles);
+    setSuccessInfo(null);
   };
 
   const deleteFile = (id) => {
-    setFiles(files.filter((file) => file.id !== id));
+    setFiles((prev) => prev.filter((file) => file.id !== id));
+    setSuccessInfo(null);
   };
 
   const mergePdfs = async () => {
@@ -111,28 +125,35 @@ export default function MergePdf() {
 
     setLoading(true);
     setError("");
+    setSuccessInfo(null);
 
     try {
       const mergedPdf = await PDFDocument.create();
 
       for (let i = 0; i < files.length; i++) {
         const fileObj = files[i];
-        const srcPdf = await PDFDocument.load(fileObj.arrayBuffer);
-        const copiedPages = await mergedPdf.copyPages(
-          srcPdf,
-          srcPdf.getPageIndices()
-        );
-        copiedPages.forEach((page) => mergedPdf.addPage(page));
+        try {
+          const srcPdf = await PDFDocument.load(fileObj.arrayBuffer.slice(0));
+          const copiedPages = await mergedPdf.copyPages(
+            srcPdf,
+            srcPdf.getPageIndices()
+          );
+          copiedPages.forEach((page) => mergedPdf.addPage(page));
+        } catch (fileErr) {
+          throw new Error(`${fileObj.name}: ${getPdfErrorMessage(fileErr)}`);
+        }
       }
 
-      const pdfBytes = await mergedPdf.save();
+      const pdfBytes = await mergedPdf.save({ useObjectStreams: true });
       const blob = new Blob([pdfBytes], { type: "application/pdf" });
-      const link = document.createElement("a");
-      link.href = URL.createObjectURL(blob);
-      link.download = `merged_${Date.now()}.pdf`;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
+      const fileName = `CVGrid_Merged_${files.length}_files.pdf`;
+      downloadBlob(blob, fileName);
+
+      setSuccessInfo({
+        fileName,
+        size: pdfBytes.length,
+        pageCount: mergedPdf.getPageCount(),
+      });
 
       confetti({
         particleCount: 120,
@@ -141,7 +162,12 @@ export default function MergePdf() {
       });
     } catch (err) {
       console.error("PDF merge error:", err);
-      setError("Failed to merge PDF files. Some files might be encrypted or corrupted.");
+      setError(
+        getPdfErrorMessage(
+          err,
+          "Failed to merge PDF files. Some files might be encrypted or corrupted."
+        )
+      );
     } finally {
       setLoading(false);
     }
@@ -150,10 +176,33 @@ export default function MergePdf() {
   const reset = () => {
     setFiles([]);
     setError("");
+    setSuccessInfo(null);
+    if (fileInputRef.current) fileInputRef.current.value = "";
   };
 
+  const totalPages = files.reduce(
+    (acc, f) => acc + (typeof f.pageCount === "number" ? f.pageCount : 0),
+    0
+  );
+  const totalSize = files.reduce((acc, f) => acc + f.size, 0);
+
   return (
-    <div className="flex-grow max-w-5xl mx-auto px-6 py-12 w-full flex flex-col">
+    <div
+      className="flex-grow max-w-5xl mx-auto px-6 py-12 w-full flex flex-col"
+      onDragOver={files.length > 0 ? handleDragOver : undefined}
+      onDragLeave={files.length > 0 ? handleDragLeave : undefined}
+      onDrop={files.length > 0 ? handleDrop : undefined}
+    >
+      {/* Hidden shared file input */}
+      <input
+        type="file"
+        ref={fileInputRef}
+        onChange={handleFileChange}
+        accept=".pdf,application/pdf"
+        multiple
+        className="hidden"
+      />
+
       {/* Back Navigation */}
       <div className="mb-8">
         <Link
@@ -183,22 +232,28 @@ export default function MergePdf() {
         </div>
       )}
 
+      {successInfo && (
+        <div className="mb-6 p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-sm flex items-center gap-3">
+          <CheckCircle2 className="w-5 h-5 flex-shrink-0" />
+          <span>
+            Merged successfully! Downloaded <strong>{successInfo.fileName}</strong> ({successInfo.pageCount} pages, {formatBytes(successInfo.size)}).
+          </span>
+        </div>
+      )}
+
       {/* Workspace Area */}
       {files.length === 0 ? (
         <div
           onDragOver={handleDragOver}
+          onDragLeave={handleDragLeave}
           onDrop={handleDrop}
           onClick={() => fileInputRef.current?.click()}
-          className="flex-grow min-h-[350px] rounded-2xl border-2 border-dashed border-white/10 hover:border-purple-500/40 bg-white/[0.01] hover:bg-white/[0.02] transition-all duration-300 flex flex-col items-center justify-center cursor-pointer p-8 group text-center"
+          className={`flex-grow min-h-[350px] rounded-2xl border-2 border-dashed transition-all duration-300 flex flex-col items-center justify-center cursor-pointer p-8 group text-center ${
+            dragActive
+              ? "border-purple-500 bg-purple-500/10"
+              : "border-white/10 hover:border-purple-500/40 bg-white/[0.01] hover:bg-white/[0.02]"
+          }`}
         >
-          <input
-            type="file"
-            ref={fileInputRef}
-            onChange={handleFileChange}
-            accept="application/pdf"
-            multiple
-            className="hidden"
-          />
           <div className="w-16 h-16 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center mb-6 group-hover:scale-110 transition-transform duration-300">
             <Upload className="w-8 h-8 text-gray-400 group-hover:text-purple-400 transition-colors" />
           </div>
@@ -219,21 +274,14 @@ export default function MergePdf() {
               </span>
               <button
                 onClick={() => fileInputRef.current?.click()}
-                className="px-3.5 py-2 rounded-xl border border-white/10 hover:border-purple-500/30 hover:bg-purple-500/5 text-gray-300 hover:text-purple-300 text-xs font-semibold transition-all duration-200"
+                disabled={loading}
+                className="px-3.5 py-2 rounded-xl border border-white/10 hover:border-purple-500/30 hover:bg-purple-500/5 text-gray-300 hover:text-purple-300 text-xs font-semibold transition-all duration-200 disabled:opacity-50"
               >
                 + Add More PDFs
               </button>
-              <input
-                type="file"
-                ref={fileInputRef}
-                onChange={handleFileChange}
-                accept="application/pdf"
-                multiple
-                className="hidden"
-              />
             </div>
 
-            {/* List of files with drag/sort controls */}
+            {/* List of files with sort controls */}
             <div className="flex flex-col gap-4">
               {files.map((fileObj, idx) => (
                 <div
@@ -241,15 +289,18 @@ export default function MergePdf() {
                   className="glass-panel rounded-2xl p-5 border border-white/5 flex flex-col sm:flex-row items-center justify-between gap-4 transition-all duration-200"
                 >
                   <div className="flex items-center gap-3.5 w-full sm:w-auto min-w-0">
-                    <div className="w-10 h-10 rounded-xl bg-purple-500/10 border border-purple-500/20 flex items-center justify-center text-purple-400 flex-shrink-0">
-                      <FileText className="w-5.5 h-5.5" />
+                    <div className="w-10 h-10 rounded-xl bg-purple-500/10 border border-purple-500/20 flex items-center justify-center text-purple-400 flex-shrink-0 font-bold text-xs">
+                      {idx + 1}
                     </div>
                     <div className="min-w-0 flex-grow">
-                      <h4 className="text-sm font-bold text-white truncate max-w-[250px] md:max-w-[450px]">
-                        {fileObj.name}
+                      <h4 className="text-sm font-bold text-white truncate max-w-[250px] md:max-w-[450px] flex items-center gap-2">
+                        <FileText className="w-4 h-4 text-purple-400 flex-shrink-0" />
+                        <span className="truncate">{fileObj.name}</span>
                       </h4>
                       <p className="text-xs text-gray-400 mt-0.5">
-                        {fileObj.pageCount} {fileObj.pageCount === 1 ? "page" : "pages"} &bull; {(fileObj.size / 1024).toFixed(1)} KB
+                        {fileObj.pageCount}{" "}
+                        {fileObj.pageCount === 1 ? "page" : "pages"} &bull;{" "}
+                        {formatBytes(fileObj.size)}
                       </p>
                     </div>
                   </div>
@@ -259,7 +310,7 @@ export default function MergePdf() {
                     <div className="flex items-center gap-1.5 border-r border-white/5 pr-3.5">
                       <button
                         onClick={() => moveFile(idx, -1)}
-                        disabled={idx === 0}
+                        disabled={idx === 0 || loading}
                         className="p-1.5 rounded-lg bg-white/5 border border-white/10 text-gray-400 hover:text-white disabled:opacity-30 disabled:pointer-events-none transition-colors"
                         title="Move up"
                       >
@@ -267,7 +318,7 @@ export default function MergePdf() {
                       </button>
                       <button
                         onClick={() => moveFile(idx, 1)}
-                        disabled={idx === files.length - 1}
+                        disabled={idx === files.length - 1 || loading}
                         className="p-1.5 rounded-lg bg-white/5 border border-white/10 text-gray-400 hover:text-white disabled:opacity-30 disabled:pointer-events-none transition-colors"
                         title="Move down"
                       >
@@ -276,7 +327,8 @@ export default function MergePdf() {
                     </div>
                     <button
                       onClick={() => deleteFile(fileObj.id)}
-                      className="p-2 rounded-lg hover:bg-red-500/10 text-gray-500 hover:text-red-400 transition-colors"
+                      disabled={loading}
+                      className="p-2 rounded-lg hover:bg-red-500/10 text-gray-500 hover:text-red-400 transition-colors disabled:opacity-30"
                       title="Remove file"
                     >
                       <Trash2 className="w-4.5 h-4.5" />
@@ -289,7 +341,7 @@ export default function MergePdf() {
 
           {/* Merge PDF sidebar */}
           <div className="lg:col-span-1 flex flex-col gap-6">
-            <div className="glass-panel rounded-2xl p-6 flex flex-col gap-6">
+            <div className="glass-panel rounded-2xl p-6 flex flex-col gap-6 sticky top-24">
               <h3 className="text-base font-bold font-space-grotesk text-white">
                 Merge Summary
               </h3>
@@ -301,14 +353,12 @@ export default function MergePdf() {
                 </div>
                 <div className="flex justify-between items-center text-sm">
                   <span className="text-gray-400">Total Pages</span>
-                  <span className="font-semibold text-white">
-                    {files.reduce((acc, f) => acc + (typeof f.pageCount === "number" ? f.pageCount : 0), 0)}
-                  </span>
+                  <span className="font-semibold text-white">{totalPages}</span>
                 </div>
                 <div className="flex justify-between items-center text-sm">
                   <span className="text-gray-400">Total Size</span>
                   <span className="font-semibold text-white">
-                    {(files.reduce((acc, f) => acc + f.size, 0) / 1024 / 1024).toFixed(2)} MB
+                    {formatBytes(totalSize)}
                   </span>
                 </div>
               </div>

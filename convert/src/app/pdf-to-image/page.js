@@ -186,7 +186,7 @@ export default function Page() {
             <div className="glass-panel p-6 rounded-2xl border border-white/5">
               <div className="text-blue-400 font-bold text-lg mb-3">03. Download Images</div>
               <p className="text-sm text-gray-400 leading-relaxed">
-                Preview your rendered pages and download individual PNGs or click 'Download All' to save all documents in a ZIP file.
+                Preview your rendered pages and download individual PNGs or click &apos;Download All&apos; to save all documents in a ZIP file.
               </p>
             </div>
           </div>

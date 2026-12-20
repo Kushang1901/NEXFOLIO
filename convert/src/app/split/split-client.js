@@ -1,19 +1,26 @@
 "use client";
 
-import React, { useState, useRef, useEffect } from "react";
+import React, { useState, useRef } from "react";
 import Link from "next/link";
 import {
   Upload,
-  FileText,
   Loader2,
-  Trash2,
   ArrowLeft,
   Scissors,
-  Download,
   Info,
+  FolderArchive,
 } from "lucide-react";
 import { PDFDocument } from "pdf-lib";
+import JSZip from "jszip";
 import confetti from "canvas-confetti";
+import {
+  loadPdfJs,
+  openPdfDocument,
+  renderPageToCanvas,
+  downloadBlob,
+  isPdfFile,
+  getPdfErrorMessage,
+} from "../../lib/pdfjs";
 
 export default function SplitPdf() {
   const [file, setFile] = useState(null);
@@ -22,33 +29,26 @@ export default function SplitPdf() {
   const [pages, setPages] = useState([]);
   const [selectedPages, setSelectedPages] = useState(new Set());
   const [rangeText, setRangeText] = useState("");
+  const [splitMode, setSplitMode] = useState("single"); // single | separate
   const [error, setError] = useState("");
+  const [dragActive, setDragActive] = useState(false);
   const fileInputRef = useRef(null);
-
-  // Dynamic import of pdfjs-dist for preview thumbnail rendering
-  const pdfjsRef = useRef(null);
-
-  useEffect(() => {
-    if (typeof window !== "undefined") {
-      import("pdfjs-dist")
-        .then((pdfjs) => {
-          pdfjsRef.current = pdfjs;
-          pdfjs.GlobalWorkerOptions.workerSrc = "/pdf.worker.min.mjs";
-        })
-        .catch((err) => console.error("Error loading PDF.js:", err));
-    }
-  }, []);
 
   const handleDragOver = (e) => {
     e.preventDefault();
+    setDragActive(true);
   };
 
-  const isPdf = (f) => f && (f.type === "application/pdf" || (f.name && f.name.toLowerCase().endsWith(".pdf")));
+  const handleDragLeave = (e) => {
+    e.preventDefault();
+    setDragActive(false);
+  };
 
   const handleDrop = (e) => {
     e.preventDefault();
+    setDragActive(false);
     const droppedFile = e.dataTransfer.files[0];
-    if (isPdf(droppedFile)) {
+    if (isPdfFile(droppedFile)) {
       processFile(droppedFile);
     } else {
       setError("Please drop a valid PDF file.");
@@ -56,12 +56,13 @@ export default function SplitPdf() {
   };
 
   const handleFileChange = (e) => {
-    const selectedFile = e.target.files[0];
-    if (isPdf(selectedFile)) {
+    const selectedFile = e.target.files?.[0];
+    if (isPdfFile(selectedFile)) {
       processFile(selectedFile);
     } else if (selectedFile) {
       setError("Please select a valid PDF file.");
     }
+    if (e.target) e.target.value = "";
   };
 
   const processFile = (pdfFile) => {
@@ -74,49 +75,51 @@ export default function SplitPdf() {
   };
 
   const renderThumbnails = async (pdfFile) => {
-    if (!pdfjsRef.current) {
-      setError("PDF engine is initializing. Please try again in a second.");
-      return;
-    }
-
     setLoading(true);
     setLoadingProgress(0);
 
     try {
-      const pdfjsLib = pdfjsRef.current;
+      const pdfjsLib = await loadPdfJs();
       const arrayBuffer = await pdfFile.arrayBuffer();
-      const typedarray = new Uint8Array(arrayBuffer);
-      const loadingTask = pdfjsLib.getDocument({ data: typedarray });
-      const pdf = await loadingTask.promise;
+      const pdf = await openPdfDocument(pdfjsLib, arrayBuffer);
       const numPages = pdf.numPages;
       const renderedPages = [];
 
-      for (let i = 1; i <= numPages; i++) {
-        setLoadingProgress(Math.round(((i - 1) / numPages) * 100));
-        const page = await pdf.getPage(i);
+      try {
+        for (let i = 1; i <= numPages; i++) {
+          setLoadingProgress(Math.round(((i - 1) / numPages) * 100));
+          const page = await pdf.getPage(i);
 
-        // Low scale (0.5) is enough for thumbnails, rendering is very fast
-        const scale = 0.5;
-        const viewport = page.getViewport({ scale });
+          const { canvas } = await renderPageToCanvas(page, {
+            scale: 0.5,
+            fillWhite: true,
+            maxDimension: 1200,
+          });
 
-        const canvas = document.createElement("canvas");
-        const context = canvas.getContext("2d");
-        canvas.height = viewport.height;
-        canvas.width = viewport.width;
+          renderedPages.push({
+            pageNumber: i,
+            dataUrl: canvas.toDataURL("image/jpeg", 0.78),
+          });
 
-        await page.render({ canvasContext: context, viewport }).promise;
-
-        renderedPages.push({
-          pageNumber: i,
-          dataUrl: canvas.toDataURL("image/jpeg", 0.7),
-        });
+          canvas.width = 0;
+          canvas.height = 0;
+          page.cleanup();
+        }
+      } finally {
+        await pdf.destroy();
       }
 
       setPages(renderedPages);
       setLoadingProgress(100);
     } catch (err) {
       console.error("Thumbnail render error:", err);
-      setError("Failed to read PDF pages. Make sure the file is not protected.");
+      setError(
+        getPdfErrorMessage(
+          err,
+          "Failed to read PDF pages. Make sure the file is not protected."
+        )
+      );
+      setFile(null);
     } finally {
       setLoading(false);
     }
@@ -205,7 +208,7 @@ export default function SplitPdf() {
   };
 
   const splitPdf = async () => {
-    if (selectedPages.size === 0) {
+    if (!file || selectedPages.size === 0) {
       setError("Please select at least one page to extract.");
       return;
     }
@@ -215,25 +218,31 @@ export default function SplitPdf() {
 
     try {
       const arrayBuffer = await file.arrayBuffer();
-      const srcPdf = await PDFDocument.load(arrayBuffer);
-      const splitPdf = await PDFDocument.create();
+      const srcPdf = await PDFDocument.load(arrayBuffer.slice(0));
+      const baseName = file.name.replace(/\.[^/.]+$/, "");
+      const sortedPageNums = Array.from(selectedPages).sort((a, b) => a - b);
 
-      // Convert 1-indexed page selections to 0-indexed indices for pdf-lib
-      const indicesToCopy = Array.from(selectedPages)
-        .sort((a, b) => a - b)
-        .map((p) => p - 1);
+      if (splitMode === "single" || sortedPageNums.length === 1) {
+        const outPdf = await PDFDocument.create();
+        const indicesToCopy = sortedPageNums.map((p) => p - 1);
+        const copiedPages = await outPdf.copyPages(srcPdf, indicesToCopy);
+        copiedPages.forEach((page) => outPdf.addPage(page));
 
-      const copiedPages = await splitPdf.copyPages(srcPdf, indicesToCopy);
-      copiedPages.forEach((page) => splitPdf.addPage(page));
-
-      const pdfBytes = await splitPdf.save();
-      const blob = new Blob([pdfBytes], { type: "application/pdf" });
-      const link = document.createElement("a");
-      link.href = URL.createObjectURL(blob);
-      link.download = `${file.name.replace(/\.[^/.]+$/, "")}_extracted.pdf`;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
+        const pdfBytes = await outPdf.save({ useObjectStreams: true });
+        const blob = new Blob([pdfBytes], { type: "application/pdf" });
+        downloadBlob(blob, `${baseName}_extracted.pdf`);
+      } else {
+        const zip = new JSZip();
+        for (const pageNum of sortedPageNums) {
+          const singlePdf = await PDFDocument.create();
+          const [copiedPage] = await singlePdf.copyPages(srcPdf, [pageNum - 1]);
+          singlePdf.addPage(copiedPage);
+          const bytes = await singlePdf.save({ useObjectStreams: true });
+          zip.file(`${baseName}_page_${pageNum}.pdf`, bytes);
+        }
+        const zipBlob = await zip.generateAsync({ type: "blob" });
+        downloadBlob(zipBlob, `${baseName}_split_pages.zip`);
+      }
 
       confetti({
         particleCount: 100,
@@ -242,7 +251,7 @@ export default function SplitPdf() {
       });
     } catch (err) {
       console.error("Split compilation error:", err);
-      setError("Failed to extract pages from PDF.");
+      setError(getPdfErrorMessage(err, "Failed to extract pages from PDF."));
     } finally {
       setLoading(false);
     }
@@ -254,6 +263,7 @@ export default function SplitPdf() {
     setSelectedPages(new Set());
     setRangeText("");
     setError("");
+    if (fileInputRef.current) fileInputRef.current.value = "";
   };
 
   return (
@@ -291,15 +301,20 @@ export default function SplitPdf() {
       {!file ? (
         <div
           onDragOver={handleDragOver}
+          onDragLeave={handleDragLeave}
           onDrop={handleDrop}
           onClick={() => fileInputRef.current?.click()}
-          className="flex-grow min-h-[350px] rounded-2xl border-2 border-dashed border-white/10 hover:border-amber-500/40 bg-white/[0.01] hover:bg-white/[0.02] transition-all duration-300 flex flex-col items-center justify-center cursor-pointer p-8 group text-center"
+          className={`flex-grow min-h-[350px] rounded-2xl border-2 border-dashed transition-all duration-300 flex flex-col items-center justify-center cursor-pointer p-8 group text-center ${
+            dragActive
+              ? "border-amber-500 bg-amber-500/10"
+              : "border-white/10 hover:border-amber-500/40 bg-white/[0.01] hover:bg-white/[0.02]"
+          }`}
         >
           <input
             type="file"
             ref={fileInputRef}
             onChange={handleFileChange}
-            accept="application/pdf"
+            accept=".pdf,application/pdf"
             className="hidden"
           />
           <div className="w-16 h-16 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center mb-6 group-hover:scale-110 transition-transform duration-300">
@@ -324,7 +339,9 @@ export default function SplitPdf() {
               style={{ width: `${loadingProgress}%` }}
             ></div>
           </div>
-          <span className="text-xs text-gray-400 mt-2">{loadingProgress}% completed</span>
+          <span className="text-xs text-gray-400 mt-2">
+            {loadingProgress}% completed
+          </span>
         </div>
       ) : (
         <div className="grid grid-cols-1 lg:grid-cols-4 gap-8 flex-grow">
@@ -378,6 +395,7 @@ export default function SplitPdf() {
                     </div>
 
                     <div className="aspect-[3/4] bg-white/[0.01] p-3 flex items-center justify-center relative">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
                         src={p.dataUrl}
                         alt={`Page ${p.pageNumber}`}
@@ -403,7 +421,11 @@ export default function SplitPdf() {
               {/* Range input */}
               <div className="flex flex-col gap-2">
                 <label className="text-xs text-gray-400 font-bold uppercase tracking-wider flex items-center gap-1.5">
-                  Page Ranges <Info className="w-3.5 h-3.5 text-gray-500" title="Example: 1, 3-5, 8" />
+                  Page Ranges{" "}
+                  <Info
+                    className="w-3.5 h-3.5 text-gray-500"
+                    title="Example: 1, 3-5, 8"
+                  />
                 </label>
                 <input
                   type="text"
@@ -417,8 +439,39 @@ export default function SplitPdf() {
                 </span>
               </div>
 
+              {/* Output mode */}
+              <div className="flex flex-col gap-2">
+                <label className="text-xs text-gray-400 font-bold uppercase tracking-wider">
+                  Output Mode
+                </label>
+                <div className="flex flex-col gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setSplitMode("single")}
+                    className={`px-3 py-2 rounded-xl border text-left text-xs font-semibold transition-all ${
+                      splitMode === "single"
+                        ? "border-amber-500/60 bg-amber-500/15 text-amber-300"
+                        : "border-white/10 bg-white/[0.02] text-gray-400 hover:bg-white/5"
+                    }`}
+                  >
+                    Single Combined PDF
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSplitMode("separate")}
+                    className={`px-3 py-2 rounded-xl border text-left text-xs font-semibold transition-all flex items-center gap-1.5 ${
+                      splitMode === "separate"
+                        ? "border-amber-500/60 bg-amber-500/15 text-amber-300"
+                        : "border-white/10 bg-white/[0.02] text-gray-400 hover:bg-white/5"
+                    }`}
+                  >
+                    <FolderArchive className="w-3.5 h-3.5" /> Separate PDFs (ZIP)
+                  </button>
+                </div>
+              </div>
+
               {/* Action buttons */}
-              <div className="flex flex-col gap-3 mt-4 border-t border-white/5 pt-6">
+              <div className="flex flex-col gap-3 mt-2 border-t border-white/5 pt-6">
                 <button
                   onClick={splitPdf}
                   disabled={loading || selectedPages.size === 0}
@@ -428,6 +481,11 @@ export default function SplitPdf() {
                     <>
                       <Loader2 className="w-4.5 h-4.5 animate-spin" />
                       Splitting PDF...
+                    </>
+                  ) : splitMode === "separate" && selectedPages.size > 1 ? (
+                    <>
+                      <FolderArchive className="w-4.5 h-4.5" />
+                      Download ZIP ({selectedPages.size})
                     </>
                   ) : (
                     <>
